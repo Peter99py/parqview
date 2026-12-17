@@ -1,0 +1,11 @@
+.git
+.gitignore
+.agent
+__pycache__
+*.pyc
+.venv
+node_modules
+frontend/dist
+data
+*.log
+README.md

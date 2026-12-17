@@ -1,0 +1,51 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; background: #121212; color: #e4e4e7; }
+
+.layout { display: flex; height: 100vh; width: 100vw; overflow: hidden; }
+.sidebar { width: 300px; background: #18181b; border-right: 1px solid #27272a; display: flex; flex-direction: column; padding: 14px; gap: 16px; overflow-y: auto; }
+.brand { display: flex; align-items: baseline; justify-content: space-between; }
+.brand h1 { font-size: 18px; color: #facc15; }
+.brand span { font-size: 12px; color: #a1a1aa; }
+
+.upload-panel { display: flex; flex-direction: column; gap: 8px; background: #202024; padding: 10px; border-radius: 6px; border: 1px solid #27272a; }
+.upload-panel h3, .sidebar-header h3 { font-size: 13px; text-transform: uppercase; color: #a1a1aa; }
+.upload-panel input[type="text"] { padding: 6px 8px; border-radius: 4px; border: 1px solid #3f3f46; background: #121212; color: #fff; font-size: 13px; }
+.upload-types { display: flex; gap: 6px; }
+.upload-types label { flex: 1; text-align: center; font-size: 12px; padding: 5px; border-radius: 4px; background: #27272a; cursor: pointer; }
+.upload-types label.active { background: #facc15; color: #121212; font-weight: 600; }
+.upload-types input { display: none; }
+.upload-panel button { padding: 7px; border: none; border-radius: 4px; background: #facc15; color: #121212; font-weight: 600; cursor: pointer; }
+.upload-panel button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.sidebar-list { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.sidebar-header { display: flex; justify-content: space-between; align-items: center; }
+.btn-danger-sm { background: #7f1d1d; color: #fecaca; border: none; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+.table-item { display: flex; align-items: center; justify-content: space-between; background: #202024; border-radius: 4px; margin-bottom: 4px; }
+.table-select { flex: 1; display: flex; align-items: center; gap: 6px; background: none; border: none; color: #e4e4e7; padding: 7px 8px; cursor: pointer; text-align: left; overflow: hidden; }
+.table-select:hover { background: #27272a; }
+.table-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.badge { font-size: 10px; padding: 2px 5px; border-radius: 3px; text-transform: uppercase; font-weight: 700; }
+.badge-delta { background: #0369a1; color: #e0f2fe; }
+.badge-iceberg { background: #0f766e; color: #ccfbf1; }
+.badge-parquet { background: #6d28d9; color: #ede9fe; }
+.btn-icon { background: none; border: none; color: #a1a1aa; padding: 6px 8px; cursor: pointer; }
+.btn-icon:hover { color: #f87171; }
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.expired-banner { background: #78350f; color: #fef3c7; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.expired-banner button { background: none; border: none; color: #fef3c7; cursor: pointer; }
+.editor-toolbar { padding: 8px 12px; background: #18181b; border-bottom: 1px solid #27272a; display: flex; gap: 10px; }
+.btn-run { background: #22c55e; color: #052e16; border: none; padding: 6px 14px; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 13px; }
+.btn-run:disabled { opacity: 0.6; }
+.editor-box { height: 42%; border-bottom: 1px solid #27272a; }
+.results-box { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+.results-wrapper { display: flex; flex-direction: column; height: 100%; }
+.results-meta { padding: 6px 12px; background: #18181b; border-bottom: 1px solid #27272a; font-size: 12px; color: #a1a1aa; display: flex; gap: 16px; }
+.table-scroll { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid #27272a; border-right: 1px solid #27272a; text-align: left; white-space: nowrap; }
+th { background: #18181b; position: sticky; top: 0; color: #facc15; }
+.null-val { color: #71717a; font-style: italic; }
+.error-box { margin: 12px; padding: 12px; background: #450a0a; border: 1px solid #991b1b; color: #fecaca; border-radius: 4px; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+.muted { color: #71717a; font-size: 13px; }
+.pad { padding: 16px; }
