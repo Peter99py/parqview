@@ -3,7 +3,7 @@ services:
     build: .
     container_name: parqview
     ports:
-      - "8000:8000"
+      - "10002:8000"
     environment:
       - DATA_DIR=/data
       - TTL_SECONDS=1200

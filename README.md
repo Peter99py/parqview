@@ -12,4 +12,4 @@ Painel web leve para homelab com **DuckDB + FastAPI + React/Monaco** para consul
 ```bash
 docker compose up -d --build
 ```
-Acesse: `http://localhost:8000`
+Acesse: `http://localhost:10002`
