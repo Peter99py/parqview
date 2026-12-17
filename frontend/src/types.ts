@@ -58,3 +58,13 @@ export interface StatusInfo {
   ttl_seconds: number;
   remaining_seconds: number;
 }
+
+export interface QueryTab {
+  id: string;
+  title: string;
+  sql: string;
+  activeKey: string | null;
+  s3ConnId: string | null;
+  result: QueryResult | null;
+  error: string | null;
+}

@@ -21,6 +21,8 @@ ENV DATA_DIR=/data
 ENV CONFIG_DIR=/config
 ENV TTL_SECONDS=1200
 
+RUN mkdir -p /data /config
+
 EXPOSE 8000
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

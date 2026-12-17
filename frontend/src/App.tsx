@@ -18,7 +18,7 @@ import {
   uploadTable,
 } from "./services/api";
 import {
-  QueryResult,
+  QueryTab,
   S3ConnectionCreate,
   S3ConnectionPublic,
   S3TableInfo,
@@ -32,22 +32,32 @@ function formatRemaining(seconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function createBlankTab(index: number): QueryTab {
+  return {
+    id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: `Consulta ${index}`,
+    sql: "",
+    activeKey: null,
+    s3ConnId: null,
+    result: null,
+    error: null,
+  };
+}
+
 export function App() {
   const [tables, setTables] = useState<TableInfo[]>([]);
   const [s3Connections, setS3Connections] = useState<S3ConnectionPublic[]>([]);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [activeS3ConnId, setActiveS3ConnId] = useState<string | null>(null);
-  const activeS3Ref = useRef<string | null>(null);
-  activeS3Ref.current = activeS3ConnId;
 
-  const [sql, setSql] = useState(
-    "-- Envie uma tabela ou conecte seu Datalake S3 (somente leitura)\nSELECT 1 AS ok;"
-  );
-  const sqlRef = useRef(sql);
-  sqlRef.current = sql;
+  const [tabs, setTabs] = useState<QueryTab[]>(() => [createBlankTab(1)]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => "");
+  const effectiveTabId = tabs.some((t) => t.id === activeTabId) ? activeTabId : tabs[0].id;
+  const activeTab = tabs.find((t) => t.id === effectiveTabId) || tabs[0];
 
-  const [result, setResult] = useState<QueryResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
   const [running, setRunning] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -59,6 +69,10 @@ export function App() {
   const [editorRatio, setEditorRatio] = useState(40);
   const draggingRef = useRef(false);
 
+  const updateTab = useCallback((tabId: string, patch: Partial<QueryTab>) => {
+    setTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, ...patch } : t)));
+  }, []);
+
   const loadAll = useCallback(async () => {
     const [localList, s3List] = await Promise.all([fetchTables(), fetchS3Connections()]);
     setTables(localList);
@@ -67,24 +81,26 @@ export function App() {
   }, []);
 
   const executeQuery = useCallback(
-    async (queryToRun: string, s3ConnId?: string | null) => {
+    async (tabId: string, queryToRun: string, s3ConnId?: string | null) => {
       const trimmed = queryToRun.trim();
       if (!trimmed) return;
       setRunning(true);
-      setError(null);
+      updateTab(tabId, { error: null });
       try {
         const res = await runQuery(trimmed, s3ConnId);
-        setResult(res);
+        updateTab(tabId, { result: res, error: null });
         setHistory((prev) => [trimmed, ...prev.filter((q) => q !== trimmed)].slice(0, 15));
       } catch (err) {
-        setResult(null);
-        setError(err instanceof Error ? err.message : "Erro ao executar query.");
+        updateTab(tabId, {
+          result: null,
+          error: err instanceof Error ? err.message : "Erro ao executar query.",
+        });
         await loadAll().catch(() => {});
       } finally {
         setRunning(false);
       }
     },
-    [loadAll]
+    [loadAll, updateTab]
   );
 
   useEffect(() => {
@@ -97,10 +113,9 @@ export function App() {
         if (st.expired) {
           setExpiredBanner(true);
           setTables([]);
-          if (!activeS3Ref.current) {
-            setActiveKey(null);
-            setResult(null);
-          }
+          setTabs((prev) =>
+            prev.map((t) => (t.s3ConnId ? t : { ...t, activeKey: null, result: null }))
+          );
           await ackExpired();
         }
       } catch {
@@ -135,33 +150,65 @@ export function App() {
     };
   }, []);
 
+  const handleAddTab = () => {
+    const newTab = createBlankTab(tabs.length + 1);
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+  };
+
+  const handleCloseTab = (e: React.MouseEvent, tabId: string) => {
+    e.stopPropagation();
+    if (tabs.length === 1) {
+      const blank = createBlankTab(1);
+      setTabs([blank]);
+      setActiveTabId(blank.id);
+      return;
+    }
+    const idx = tabs.findIndex((t) => t.id === tabId);
+    const nextTabs = tabs.filter((t) => t.id !== tabId);
+    setTabs(nextTabs);
+    if (effectiveTabId === tabId) {
+      const fallback = nextTabs[Math.max(0, idx - 1)];
+      setActiveTabId(fallback.id);
+    }
+  };
+
   const handlePreviewLocal = async (table: TableInfo) => {
-    setActiveKey(`local:${table.name}`);
-    setActiveS3ConnId(null);
-    setSql(table.preview_query);
-    await executeQuery(table.preview_query, null);
+    const targetId = activeTab.id;
+    updateTab(targetId, {
+      activeKey: `local:${table.name}`,
+      s3ConnId: null,
+      sql: table.preview_query,
+    });
+    await executeQuery(targetId, table.preview_query, null);
   };
 
   const handlePreviewS3 = async (connId: string, table: S3TableInfo) => {
-    setActiveKey(`s3:${connId}:${table.path}`);
-    setActiveS3ConnId(connId);
-    setSql(table.preview_query);
-    await executeQuery(table.preview_query, connId);
+    const targetId = activeTab.id;
+    updateTab(targetId, {
+      activeKey: `s3:${connId}:${table.path}`,
+      s3ConnId: connId,
+      sql: table.preview_query,
+    });
+    await executeQuery(targetId, table.preview_query, connId);
   };
 
   const handleUpload = async (name: string, type: UploadType, files: FileList) => {
     setUploading(true);
-    setError(null);
     setExpiredBanner(false);
+    const targetId = activeTab.id;
+    updateTab(targetId, { error: null });
     try {
       const info = await uploadTable(name, type, files);
       await loadAll();
-      setActiveKey(`local:${info.name}`);
-      setActiveS3ConnId(null);
-      setSql(info.preview_query);
-      await executeQuery(info.preview_query, null);
+      updateTab(targetId, {
+        activeKey: `local:${info.name}`,
+        s3ConnId: null,
+        sql: info.preview_query,
+      });
+      await executeQuery(targetId, info.preview_query, null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro no upload.");
+      updateTab(targetId, { error: err instanceof Error ? err.message : "Erro no upload." });
     } finally {
       setUploading(false);
     }
@@ -169,7 +216,8 @@ export function App() {
 
   const handleConnectS3 = async (payload: S3ConnectionCreate) => {
     setUploading(true);
-    setError(null);
+    const targetId = activeTab.id;
+    updateTab(targetId, { error: null });
     try {
       const created = await createS3Connection(payload);
       await loadAll();
@@ -177,7 +225,9 @@ export function App() {
         await handlePreviewS3(created.id, created.tables[0]);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao conectar ao Datalake S3.");
+      updateTab(targetId, {
+        error: err instanceof Error ? err.message : "Erro ao conectar ao Datalake S3.",
+      });
     } finally {
       setUploading(false);
     }
@@ -213,7 +263,7 @@ export function App() {
           <Sidebar
             tables={tables}
             s3Connections={s3Connections}
-            activeKey={activeKey}
+            activeKey={activeTab.activeKey}
             onPreviewLocal={handlePreviewLocal}
             onPreviewS3={handlePreviewS3}
             onCopyColumn={(col) => navigator.clipboard.writeText(col)}
@@ -232,7 +282,9 @@ export function App() {
             }}
             onDeleteS3={async (connId) => {
               await deleteS3Connection(connId);
-              if (activeS3ConnId === connId) setActiveS3ConnId(null);
+              setTabs((prev) =>
+                prev.map((t) => (t.s3ConnId === connId ? { ...t, s3ConnId: null } : t))
+              );
               await loadAll();
             }}
           />
@@ -251,7 +303,9 @@ export function App() {
           <div className="editor-toolbar">
             <button
               className="btn-run"
-              onClick={() => executeQuery(sqlRef.current, activeS3Ref.current)}
+              onClick={() =>
+                executeQuery(activeTabRef.current.id, activeTabRef.current.sql, activeTabRef.current.s3ConnId)
+              }
               disabled={running}
             >
               <Play size={13} /> {running ? "Executando..." : "Executar (Ctrl+Enter)"}
@@ -271,7 +325,7 @@ export function App() {
                     <button
                       key={i}
                       onClick={() => {
-                        setSql(q);
+                        updateTab(activeTab.id, { sql: q });
                         setHistoryOpen(false);
                       }}
                     >
@@ -283,16 +337,66 @@ export function App() {
             </div>
           </div>
 
+          <div className="query-tabs-bar">
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
+                className={`query-tab ${tab.id === activeTab.id ? "active" : ""}`}
+                onClick={() => setActiveTabId(tab.id)}
+                onDoubleClick={() => {
+                  setEditingTabId(tab.id);
+                  setEditingTitle(tab.title);
+                }}
+                title="Duplo clique para renomear"
+              >
+                {editingTabId === tab.id ? (
+                  <input
+                    className="tab-rename-input"
+                    value={editingTitle}
+                    autoFocus
+                    onChange={(e) => setEditingTitle(e.target.value)}
+                    onBlur={() => {
+                      updateTab(tab.id, { title: editingTitle.trim() || tab.title });
+                      setEditingTabId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        updateTab(tab.id, { title: editingTitle.trim() || tab.title });
+                        setEditingTabId(null);
+                      } else if (e.key === "Escape") {
+                        setEditingTabId(null);
+                      }
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                ) : (
+                  <span className="query-tab-title">{tab.title}</span>
+                )}
+                <button
+                  className="tab-close-btn"
+                  onClick={(e) => handleCloseTab(e, tab.id)}
+                  title="Fechar aba"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+            <button className="tab-add-btn" onClick={handleAddTab} title="Nova aba em branco">
+              <Plus size={14} />
+            </button>
+          </div>
+
           <div className="editor-pane" style={{ height: `${editorRatio}%` }}>
             <Editor
               height="100%"
               defaultLanguage="sql"
               theme="vs-dark"
-              value={sql}
-              onChange={(val) => setSql(val || "")}
+              value={activeTab.sql}
+              onChange={(val) => updateTab(activeTabRef.current.id, { sql: val || "" })}
               onMount={(editor, monaco) => {
                 editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-                  executeQuery(sqlRef.current, activeS3Ref.current);
+                  const cur = activeTabRef.current;
+                  executeQuery(cur.id, cur.sql, cur.s3ConnId);
                 });
               }}
               options={{
@@ -313,21 +417,23 @@ export function App() {
           />
 
           <div className="results-pane">
-            <ResultsTable result={result} error={error} loading={running} />
+            <ResultsTable result={activeTab.result} error={activeTab.error} loading={running} />
           </div>
         </main>
       </div>
 
       <footer className="statusbar">
         <span>
-          {activeS3ConnId
+          {activeTab.s3ConnId
             ? "Datalake S3 (Somente Leitura)"
-            : activeKey
-              ? `Local: ${activeKey.replace("local:", "")}`
+            : activeTab.activeKey
+              ? `Local: ${activeTab.activeKey.replace("local:", "")}`
               : "Pronto"}
         </span>
         <span>
-          {result ? `${result.row_count} linhas • ${result.elapsed_ms} ms` : "DuckDB :memory:"}
+          {activeTab.result
+            ? `${activeTab.result.row_count} linhas • ${activeTab.result.elapsed_ms} ms`
+            : "DuckDB :memory:"}
         </span>
       </footer>
 

@@ -26,8 +26,14 @@ def _load_raw() -> List[dict]:
 
 
 def _save_raw(items: List[dict]) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    S3_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        S3_FILE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Não foi possível gravar em {S3_FILE}: {exc}. Verifique o volume /config no host.",
+        )
 
 
 def _normalize_endpoint_url(endpoint: str, use_ssl: bool) -> str:
