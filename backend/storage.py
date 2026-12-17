@@ -76,13 +76,17 @@ def detect_table_type(table_path: Path) -> TableType:
     return "parquet"
 
 
-def build_default_query(table_name: str, table_type: TableType) -> str:
+def build_source_expr(table_name: str, table_type: TableType) -> str:
     path_str = str(DATA_DIR / table_name)
     if table_type == "delta":
-        return f"SELECT * FROM delta_scan('{path_str}') LIMIT 100;"
+        return f"delta_scan('{path_str}')"
     if table_type == "iceberg":
-        return f"SELECT * FROM iceberg_scan('{path_str}') LIMIT 100;"
-    return f"SELECT * FROM read_parquet('{path_str}/**/*.parquet') LIMIT 100;"
+        return f"iceberg_scan('{path_str}')"
+    return f"read_parquet('{path_str}/**/*.parquet')"
+
+
+def build_default_query(table_name: str, table_type: TableType, limit: int = 100) -> str:
+    return f"SELECT * FROM {build_source_expr(table_name, table_type)} LIMIT {limit};"
 
 
 def list_all_tables() -> List[TableInfo]:
@@ -96,7 +100,8 @@ def list_all_tables() -> List[TableInfo]:
                     TableInfo(
                         name=entry.name,
                         type=t_type,
-                        default_query=build_default_query(entry.name, t_type),
+                        default_query=build_default_query(entry.name, t_type, 100),
+                        preview_query=build_default_query(entry.name, t_type, 10),
                     )
                 )
     return tables
@@ -167,7 +172,8 @@ async def save_uploaded_table(
     return TableInfo(
         name=safe_name,
         type=t_type,
-        default_query=build_default_query(safe_name, t_type),
+        default_query=build_default_query(safe_name, t_type, 100),
+        preview_query=build_default_query(safe_name, t_type, 10),
     )
 
 

@@ -1,10 +1,22 @@
 export type TableType = "delta" | "iceberg" | "parquet";
 export type UploadType = "parquet" | "zip" | "folder";
 
+export interface ColumnInfo {
+  name: string;
+  type: string;
+}
+
 export interface TableInfo {
   name: string;
   type: TableType;
   default_query: string;
+  preview_query: string;
+}
+
+export interface TableSchemaResponse {
+  name: string;
+  type: TableType;
+  columns: ColumnInfo[];
 }
 
 export interface QueryResult {

@@ -16,10 +16,22 @@ class QueryResponse(BaseModel):
     elapsed_ms: float
 
 
+class ColumnInfo(BaseModel):
+    name: str
+    type: str
+
+
 class TableInfo(BaseModel):
     name: str
     type: TableType
     default_query: str
+    preview_query: str
+
+
+class TableSchemaResponse(BaseModel):
+    name: str
+    type: TableType
+    columns: List[ColumnInfo]
 
 
 class StatusResponse(BaseModel):

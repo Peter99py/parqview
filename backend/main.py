@@ -6,12 +6,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from duckdb_service import execute_sql
-from schemas import QueryRequest, QueryResponse, StatusResponse, TableInfo, UploadType
+from duckdb_service import describe_table_source, execute_sql
+from schemas import QueryRequest, QueryResponse, StatusResponse, TableInfo, TableSchemaResponse, UploadType
 from storage import (
+    DATA_DIR,
     ack_expired_notice,
+    build_source_expr,
     check_ttl,
     clear_data_dir,
+    detect_table_type,
     get_status_info,
     list_all_tables,
     remove_table,
@@ -43,6 +46,26 @@ def ack_expired():
 @app.get("/api/tables")
 def get_tables():
     return {"tables": list_all_tables()}
+
+
+@app.get("/api/tables/{table_name}/schema", response_model=TableSchemaResponse)
+def get_table_schema(table_name: str):
+    if check_ttl():
+        raise HTTPException(
+            status_code=410,
+            detail="Os dados expiraram por falta de uso (20 minutos) e foram removidos.",
+        )
+    target_dir = DATA_DIR / table_name
+    if not target_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Tabela não encontrada.")
+    t_type = detect_table_type(target_dir)
+    source_expr = build_source_expr(table_name, t_type)
+    touch_activity()
+    return TableSchemaResponse(
+        name=table_name,
+        type=t_type,
+        columns=describe_table_source(source_expr, t_type),
+    )
 
 
 @app.post("/api/upload", response_model=TableInfo)

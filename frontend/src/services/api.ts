@@ -1,4 +1,4 @@
-import { QueryResult, StatusInfo, TableInfo, UploadType } from "../types";
+import { QueryResult, StatusInfo, TableInfo, TableSchemaResponse, UploadType } from "../types";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -21,6 +21,11 @@ export async function fetchTables(): Promise<TableInfo[]> {
   const res = await fetch("/api/tables");
   const data = await handleResponse<{ tables: TableInfo[] }>(res);
   return data.tables;
+}
+
+export async function fetchTableSchema(name: string): Promise<TableSchemaResponse> {
+  const res = await fetch(`/api/tables/${encodeURIComponent(name)}/schema`);
+  return handleResponse<TableSchemaResponse>(res);
 }
 
 export async function uploadTable(
