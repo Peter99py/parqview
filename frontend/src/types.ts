@@ -13,6 +13,32 @@ export interface TableInfo {
   preview_query: string;
 }
 
+export interface S3TableInfo extends TableInfo {
+  path: string;
+}
+
+export interface S3ConnectionPublic {
+  id: string;
+  name: string;
+  endpoint: string;
+  bucket: string;
+  prefix: string;
+  region: string;
+  use_ssl: boolean;
+  tables: S3TableInfo[];
+}
+
+export interface S3ConnectionCreate {
+  name: string;
+  endpoint: string;
+  bucket: string;
+  prefix: string;
+  access_key: string;
+  secret_key: string;
+  region: string;
+  use_ssl: boolean;
+}
+
 export interface TableSchemaResponse {
   name: string;
   type: TableType;

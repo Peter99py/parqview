@@ -12,6 +12,7 @@ frontend/.vite/
 
 # Dados efêmeros e ambiente
 data/
+config/
 .env
 *.log
 resumo_clientes_mensal

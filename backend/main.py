@@ -7,7 +7,25 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from duckdb_service import describe_table_source, execute_sql
-from schemas import QueryRequest, QueryResponse, StatusResponse, TableInfo, TableSchemaResponse, UploadType
+from s3_service import (
+    build_s3_source_expr,
+    create_s3_connection,
+    delete_s3_connection,
+    get_s3_connection_secret,
+    list_s3_connections,
+    rescan_s3_connection,
+)
+from schemas import (
+    QueryRequest,
+    QueryResponse,
+    S3ConnectionCreate,
+    S3ConnectionPublic,
+    StatusResponse,
+    TableInfo,
+    TableSchemaResponse,
+    TableType,
+    UploadType,
+)
 from storage import (
     DATA_DIR,
     ack_expired_notice,
@@ -91,15 +109,55 @@ def delete_all_tables():
     return {"ok": True}
 
 
+@app.get("/api/s3/connections")
+def get_s3_connections():
+    return {"connections": list_s3_connections()}
+
+
+@app.post("/api/s3/connections", response_model=S3ConnectionPublic)
+def add_s3_connection(payload: S3ConnectionCreate):
+    return create_s3_connection(payload)
+
+
+@app.post("/api/s3/connections/{conn_id}/rescan", response_model=S3ConnectionPublic)
+def rescan_s3(conn_id: str):
+    return rescan_s3_connection(conn_id)
+
+
+@app.delete("/api/s3/connections/{conn_id}")
+def remove_s3(conn_id: str):
+    delete_s3_connection(conn_id)
+    return {"ok": True}
+
+
+@app.get("/api/s3/connections/{conn_id}/schema", response_model=TableSchemaResponse)
+def get_s3_schema(conn_id: str, table_path: str, table_type: TableType):
+    s3_cfg = get_s3_connection_secret(conn_id)
+    if not s3_cfg:
+        raise HTTPException(status_code=404, detail="Conexão S3 não encontrada.")
+    source_expr = build_s3_source_expr(table_path, table_type)
+    return TableSchemaResponse(
+        name=table_path,
+        type=table_type,
+        columns=describe_table_source(source_expr, table_type, s3_cfg),
+    )
+
+
 @app.post("/api/query", response_model=QueryResponse)
 def run_query(req: QueryRequest):
-    if check_ttl():
-        raise HTTPException(
-            status_code=410,
-            detail="Os dados expiraram por falta de uso (20 minutos) e foram removidos.",
-        )
-    touch_activity()
-    return execute_sql(req.sql)
+    s3_cfg = None
+    if req.s3_connection_id:
+        s3_cfg = get_s3_connection_secret(req.s3_connection_id)
+        if not s3_cfg:
+            raise HTTPException(status_code=404, detail="Conexão S3 não encontrada.")
+    else:
+        if check_ttl():
+            raise HTTPException(
+                status_code=410,
+                detail="Os dados expiraram por falta de uso (20 minutos) e foram removidos.",
+            )
+        touch_activity()
+    return execute_sql(req.sql, s3_cfg)
 
 
 STATIC_DIR = Path(__file__).parent / "static"

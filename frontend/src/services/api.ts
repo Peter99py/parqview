@@ -1,4 +1,13 @@
-import { QueryResult, StatusInfo, TableInfo, TableSchemaResponse, UploadType } from "../types";
+import {
+  QueryResult,
+  S3ConnectionCreate,
+  S3ConnectionPublic,
+  StatusInfo,
+  TableInfo,
+  TableSchemaResponse,
+  TableType,
+  UploadType,
+} from "../types";
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -58,11 +67,54 @@ export async function clearAllTables(): Promise<void> {
   await handleResponse(res);
 }
 
-export async function runQuery(sql: string): Promise<QueryResult> {
+export async function fetchS3Connections(): Promise<S3ConnectionPublic[]> {
+  const res = await fetch("/api/s3/connections");
+  const data = await handleResponse<{ connections: S3ConnectionPublic[] }>(res);
+  return data.connections;
+}
+
+export async function createS3Connection(
+  payload: S3ConnectionCreate
+): Promise<S3ConnectionPublic> {
+  const res = await fetch("/api/s3/connections", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<S3ConnectionPublic>(res);
+}
+
+export async function rescanS3Connection(connId: string): Promise<S3ConnectionPublic> {
+  const res = await fetch(`/api/s3/connections/${encodeURIComponent(connId)}/rescan`, {
+    method: "POST",
+  });
+  return handleResponse<S3ConnectionPublic>(res);
+}
+
+export async function deleteS3Connection(connId: string): Promise<void> {
+  const res = await fetch(`/api/s3/connections/${encodeURIComponent(connId)}`, {
+    method: "DELETE",
+  });
+  await handleResponse(res);
+}
+
+export async function fetchS3TableSchema(
+  connId: string,
+  tablePath: string,
+  tableType: TableType
+): Promise<TableSchemaResponse> {
+  const params = new URLSearchParams({ table_path: tablePath, table_type: tableType });
+  const res = await fetch(
+    `/api/s3/connections/${encodeURIComponent(connId)}/schema?${params.toString()}`
+  );
+  return handleResponse<TableSchemaResponse>(res);
+}
+
+export async function runQuery(sql: string, s3ConnectionId?: string | null): Promise<QueryResult> {
   const res = await fetch("/api/query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sql }),
+    body: JSON.stringify({ sql, s3_connection_id: s3ConnectionId || null }),
   });
   return handleResponse<QueryResult>(res);
 }

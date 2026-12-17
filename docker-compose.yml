@@ -6,7 +6,10 @@ services:
       - "10002:8000"
     environment:
       - DATA_DIR=/data
+      - CONFIG_DIR=/config
       - TTL_SECONDS=1200
+    volumes:
+      - ./config:/config
     tmpfs:
       - /data:rw,size=2g
     restart: unless-stopped

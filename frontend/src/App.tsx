@@ -1,19 +1,30 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { Clock, Database, History, Play, Plus, X } from "lucide-react";
+import { Clock, Database, History, Lock, Play, Plus, X } from "lucide-react";
 import { ResultsTable } from "./components/ResultsTable";
 import { Sidebar } from "./components/Sidebar";
 import { UploadModal } from "./components/UploadModal";
 import {
   ackExpired,
   clearAllTables,
+  createS3Connection,
+  deleteS3Connection,
   deleteTable,
+  fetchS3Connections,
   fetchStatus,
   fetchTables,
+  rescanS3Connection,
   runQuery,
   uploadTable,
 } from "./services/api";
-import { QueryResult, TableInfo, UploadType } from "./types";
+import {
+  QueryResult,
+  S3ConnectionCreate,
+  S3ConnectionPublic,
+  S3TableInfo,
+  TableInfo,
+  UploadType,
+} from "./types";
 
 function formatRemaining(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -23,8 +34,15 @@ function formatRemaining(seconds: number): string {
 
 export function App() {
   const [tables, setTables] = useState<TableInfo[]>([]);
-  const [activeTable, setActiveTable] = useState<string | null>(null);
-  const [sql, setSql] = useState("-- Envie uma tabela ou clique em uma existente para pré-visualizar\nSELECT 1 AS ok;");
+  const [s3Connections, setS3Connections] = useState<S3ConnectionPublic[]>([]);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [activeS3ConnId, setActiveS3ConnId] = useState<string | null>(null);
+  const activeS3Ref = useRef<string | null>(null);
+  activeS3Ref.current = activeS3ConnId;
+
+  const [sql, setSql] = useState(
+    "-- Envie uma tabela ou conecte seu Datalake S3 (somente leitura)\nSELECT 1 AS ok;"
+  );
   const sqlRef = useRef(sql);
   sqlRef.current = sql;
 
@@ -41,35 +59,36 @@ export function App() {
   const [editorRatio, setEditorRatio] = useState(40);
   const draggingRef = useRef(false);
 
-  const loadTables = useCallback(async () => {
-    const list = await fetchTables();
-    setTables(list);
-    setHasData(list.length > 0);
+  const loadAll = useCallback(async () => {
+    const [localList, s3List] = await Promise.all([fetchTables(), fetchS3Connections()]);
+    setTables(localList);
+    setS3Connections(s3List);
+    setHasData(localList.length > 0);
   }, []);
 
   const executeQuery = useCallback(
-    async (queryToRun: string) => {
+    async (queryToRun: string, s3ConnId?: string | null) => {
       const trimmed = queryToRun.trim();
       if (!trimmed) return;
       setRunning(true);
       setError(null);
       try {
-        const res = await runQuery(trimmed);
+        const res = await runQuery(trimmed, s3ConnId);
         setResult(res);
         setHistory((prev) => [trimmed, ...prev.filter((q) => q !== trimmed)].slice(0, 15));
       } catch (err) {
         setResult(null);
         setError(err instanceof Error ? err.message : "Erro ao executar query.");
-        await loadTables().catch(() => {});
+        await loadAll().catch(() => {});
       } finally {
         setRunning(false);
       }
     },
-    [loadTables]
+    [loadAll]
   );
 
   useEffect(() => {
-    loadTables().catch(() => {});
+    loadAll().catch(() => {});
     const poll = setInterval(async () => {
       try {
         const st = await fetchStatus();
@@ -78,8 +97,10 @@ export function App() {
         if (st.expired) {
           setExpiredBanner(true);
           setTables([]);
-          setActiveTable(null);
-          setResult(null);
+          if (!activeS3Ref.current) {
+            setActiveKey(null);
+            setResult(null);
+          }
           await ackExpired();
         }
       } catch {
@@ -95,7 +116,7 @@ export function App() {
       clearInterval(poll);
       clearInterval(tick);
     };
-  }, [loadTables]);
+  }, [loadAll]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -114,10 +135,18 @@ export function App() {
     };
   }, []);
 
-  const handlePreviewTable = async (table: TableInfo) => {
-    setActiveTable(table.name);
+  const handlePreviewLocal = async (table: TableInfo) => {
+    setActiveKey(`local:${table.name}`);
+    setActiveS3ConnId(null);
     setSql(table.preview_query);
-    await executeQuery(table.preview_query);
+    await executeQuery(table.preview_query, null);
+  };
+
+  const handlePreviewS3 = async (connId: string, table: S3TableInfo) => {
+    setActiveKey(`s3:${connId}:${table.path}`);
+    setActiveS3ConnId(connId);
+    setSql(table.preview_query);
+    await executeQuery(table.preview_query, connId);
   };
 
   const handleUpload = async (name: string, type: UploadType, files: FileList) => {
@@ -126,10 +155,11 @@ export function App() {
     setExpiredBanner(false);
     try {
       const info = await uploadTable(name, type, files);
-      await loadTables();
-      setActiveTable(info.name);
+      await loadAll();
+      setActiveKey(`local:${info.name}`);
+      setActiveS3ConnId(null);
       setSql(info.preview_query);
-      await executeQuery(info.preview_query);
+      await executeQuery(info.preview_query, null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro no upload.");
     } finally {
@@ -137,18 +167,20 @@ export function App() {
     }
   };
 
-  const handleDelete = async (name: string) => {
-    await deleteTable(name);
-    if (activeTable === name) setActiveTable(null);
-    await loadTables();
-  };
-
-  const handleClearAll = async () => {
-    await clearAllTables();
-    setTables([]);
-    setActiveTable(null);
-    setResult(null);
-    setHasData(false);
+  const handleConnectS3 = async (payload: S3ConnectionCreate) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const created = await createS3Connection(payload);
+      await loadAll();
+      if (created.tables.length > 0) {
+        await handlePreviewS3(created.id, created.tables[0]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao conectar ao Datalake S3.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -158,17 +190,20 @@ export function App() {
           <Database size={18} className="brand-icon" />
           <h1>ParqView</h1>
           <span className="brand-sub">DuckDB Studio</span>
+          <span className="readonly-badge" title="Apenas consultas de leitura permitidas">
+            <Lock size={11} /> Read-Only
+          </span>
         </div>
 
         <div className="topbar-actions">
           {hasData && (
-            <div className="ttl-pill" title="Tempo restante até expiração automática por inatividade">
+            <div className="ttl-pill" title="Tempo restante para uploads locais">
               <Clock size={13} />
               <span>Expira em {formatRemaining(remainingSec)}</span>
             </div>
           )}
           <button className="btn-primary" onClick={() => setModalOpen(true)}>
-            <Plus size={15} /> Nova Tabela
+            <Plus size={15} /> Nova Fonte
           </button>
         </div>
       </header>
@@ -177,18 +212,36 @@ export function App() {
         <aside className="sidebar">
           <Sidebar
             tables={tables}
-            activeTable={activeTable}
-            onPreview={handlePreviewTable}
+            s3Connections={s3Connections}
+            activeKey={activeKey}
+            onPreviewLocal={handlePreviewLocal}
+            onPreviewS3={handlePreviewS3}
             onCopyColumn={(col) => navigator.clipboard.writeText(col)}
-            onDelete={handleDelete}
-            onClearAll={handleClearAll}
+            onDeleteLocal={async (name) => {
+              await deleteTable(name);
+              await loadAll();
+            }}
+            onClearAllLocal={async () => {
+              await clearAllTables();
+              setTables([]);
+              setHasData(false);
+            }}
+            onRescanS3={async (connId) => {
+              await rescanS3Connection(connId);
+              await loadAll();
+            }}
+            onDeleteS3={async (connId) => {
+              await deleteS3Connection(connId);
+              if (activeS3ConnId === connId) setActiveS3ConnId(null);
+              await loadAll();
+            }}
           />
         </aside>
 
         <main className="main">
           {expiredBanner && (
             <div className="expired-banner">
-              <span>Seus arquivos expiraram por falta de uso (20 minutos) e foram removidos.</span>
+              <span>Uploads locais expiraram por falta de uso (20 minutos) e foram removidos.</span>
               <button className="icon-btn" onClick={() => setExpiredBanner(false)}>
                 <X size={14} />
               </button>
@@ -198,7 +251,7 @@ export function App() {
           <div className="editor-toolbar">
             <button
               className="btn-run"
-              onClick={() => executeQuery(sqlRef.current)}
+              onClick={() => executeQuery(sqlRef.current, activeS3Ref.current)}
               disabled={running}
             >
               <Play size={13} /> {running ? "Executando..." : "Executar (Ctrl+Enter)"}
@@ -239,7 +292,7 @@ export function App() {
               onChange={(val) => setSql(val || "")}
               onMount={(editor, monaco) => {
                 editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-                  executeQuery(sqlRef.current);
+                  executeQuery(sqlRef.current, activeS3Ref.current);
                 });
               }}
               options={{
@@ -266,7 +319,13 @@ export function App() {
       </div>
 
       <footer className="statusbar">
-        <span>{activeTable ? `Tabela: ${activeTable}` : "Pronto"}</span>
+        <span>
+          {activeS3ConnId
+            ? "Datalake S3 (Somente Leitura)"
+            : activeKey
+              ? `Local: ${activeKey.replace("local:", "")}`
+              : "Pronto"}
+        </span>
         <span>
           {result ? `${result.row_count} linhas • ${result.elapsed_ms} ms` : "DuckDB :memory:"}
         </span>
@@ -277,6 +336,7 @@ export function App() {
         uploading={uploading}
         onClose={() => setModalOpen(false)}
         onUpload={handleUpload}
+        onConnectS3={handleConnectS3}
       />
     </div>
   );

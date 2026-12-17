@@ -12,12 +12,13 @@ WORKDIR /app
 
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && \
-    python3 -c "import duckdb; c=duckdb.connect(); c.execute('INSTALL delta; INSTALL iceberg;'); c.close()"
+    python3 -c "import duckdb; c=duckdb.connect(); c.execute('INSTALL delta; INSTALL iceberg; INSTALL httpfs;'); c.close()"
 
 COPY backend/ ./
 COPY --from=frontend-build /frontend/dist ./static
 
 ENV DATA_DIR=/data
+ENV CONFIG_DIR=/config
 ENV TTL_SECONDS=1200
 
 EXPOSE 8000

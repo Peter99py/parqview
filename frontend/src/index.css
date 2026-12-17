@@ -114,3 +114,20 @@ tbody tr:hover { background: rgba(250, 204, 21, 0.05); }
 .dropzone:hover, .dropzone.drag-active { border-color: var(--accent); color: var(--text); background: rgba(250, 204, 21, 0.04); }
 .dropzone-selected { color: var(--accent); font-weight: 600; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+.readonly-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #4ade80; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.25); padding: 2px 8px; border-radius: 99px; }
+.modal-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); background: var(--surface); }
+.modal-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.modal-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); font-weight: 600; }
+.readonly-note { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #4ade80; background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.2); padding: 7px 10px; border-radius: 6px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field input[type="password"] { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
+.field input[type="password"]:focus { border-color: var(--accent); }
+.checkbox-field { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); align-self: end; padding-bottom: 8px; cursor: pointer; }
+.empty-sidebar-sm { font-size: 11.5px; color: var(--muted); padding: 4px 2px 8px; }
+.s3-section-header { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.s3-groups { display: flex; flex-direction: column; gap: 10px; }
+.s3-group { background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.s3-group-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; padding: 2px 4px; }
+.s3-group-title { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s3-group-actions { display: flex; gap: 2px; }
